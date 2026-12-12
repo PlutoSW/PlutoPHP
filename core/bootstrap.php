@@ -57,9 +57,12 @@ spl_autoload_register(function ($class) {
  * @param array $data
  * @return string
  */
-function view(string $view, array $data = []): string
+function view(string $view, array $data = [], string $path = ""): string
 {
     $template = new \Pluto\Template\Template();
+    if (!empty($path)) {
+        $template->setPath($path);
+    }
     $GLOBALS['template'] = $template;
     return $template->render($view, $data);
 }
@@ -96,8 +99,27 @@ function request(): \Pluto\Request
     return Request::getInstance();
 }
 
+function app(?string $id = null): object
+{
+    $container = $GLOBALS['container'] ?? null;
+    if (!$container instanceof \Pluto\Container) {
+        throw new \RuntimeException('Application container is not initialized.');
+    }
+    return $id === null ? $container : $container->get($id);
+}
+
 
 function auth_check($slug)
 {
     return \Pluto\Auth::check($slug);
+}
+
+function dev_log(...$var)
+{
+    $logDir = BASE_PATH . '/storage/logs';
+    if (!is_dir($logDir)) {
+        mkdir($logDir, 0777, true);
+    }
+    $logFile = $logDir . '/dev.log';
+    error_log(print_r($var, true), 3, $logFile);
 }

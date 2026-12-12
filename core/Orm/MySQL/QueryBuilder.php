@@ -99,12 +99,15 @@ class QueryBuilder
             $value = $operator;
             $operator = '=';
         }
+        if ($value == null && $operator == null) {
+            $this->wheres[] = ['type' => 'basic', 'boolean' => $boolean, 'column' => $column, 'operator' => $operator, 'placeholder' => $placeholder];
+        } else {
+            if ($operator === null) $operator = '=';
 
-        if ($operator === null) $operator = '=';
-
-        $placeholder = $this->nextPlaceholder();
-        $this->wheres[] = ['type' => 'basic', 'boolean' => $boolean, 'column' => $column, 'operator' => $operator, 'placeholder' => $placeholder];
-        $this->bindings[$placeholder] = $value;
+            $placeholder = $this->nextPlaceholder();
+            $this->wheres[] = ['type' => 'basic', 'boolean' => $boolean, 'column' => $column, 'operator' => $operator, 'placeholder' => $placeholder];
+            $this->bindings[$placeholder] = $value;
+        }
         return $this;
     }
     protected function parseArrayQuery(array $query, string $boolean = 'and'): self
@@ -196,7 +199,9 @@ class QueryBuilder
     {
         $nested = new self($this->table);
         $nested->setBindingOffset(count($this->bindings));
-        $nested->model($this->modelClass);
+        if ($this->modelClass !== null) {
+            $nested->model($this->modelClass);
+        }
 
         $callback($nested);
 
@@ -331,7 +336,7 @@ class QueryBuilder
     }
 
 
-    public function debugSql($encode=false): string
+    public function debugSql($encode = false): string
     {
         $sql = $this->toSql();
 

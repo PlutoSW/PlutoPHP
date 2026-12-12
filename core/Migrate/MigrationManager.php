@@ -12,7 +12,6 @@ class MigrationManager
 
     public function __construct()
     {
-        $this->pdo = Database::pdo();
         $this->migrationsPath = BASE_PATH . '/storage/migrations';
         if(!\file_exists($this->migrationsPath)){
             mkdir($this->migrationsPath, 0755, true);
@@ -21,6 +20,7 @@ class MigrationManager
 
     public function applyMigrations()
     {
+        $this->pdo = Database::pdo();
         $this->createMigrationsTable();
         $appliedMigrations = $this->getAppliedMigrations();
 
@@ -48,6 +48,7 @@ class MigrationManager
 
     public function rollback()
     {
+        $this->pdo = Database::pdo();
         $this->createMigrationsTable();
         $lastBatchMigrations = $this->getLastBatch();
 

@@ -16,10 +16,11 @@ class Response
         if ($this->cacheTime) {
             $this->ts = gmdate("D, d M Y H:i:s", time() + (int)$this->cacheTime) . " GMT";
             $this->cachable = true;
+        } else {
+            $this->cachable = false;
+            $this->ts = '';
         }
         $this->content = '';
-        $this->cachable = false;
-        $this->ts = '';
 
         self::$instance = $this;
     }
@@ -60,7 +61,30 @@ class Response
     {
         $this->setStatusCode($statusCode);
         header('Content-Type: application/json');
-        $this->content = json_encode($data, JSON_PRETTY_PRINT);
+        $this->content = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return $this;
+    }
+
+    public function apiSuccess(mixed $data, int $statusCode = 200): self
+    {
+        return $this->json(['success' => true, 'data' => $data], $statusCode);
+    }
+
+    public function apiError(string $message, int $statusCode = 400, array $details = []): self
+    {
+        return $this->json(['success' => false, 'error' => ['message' => $message, 'details' => $details]], $statusCode);
+    }
+
+    public function xml(string $xml): self
+    {
+        $this->setStatusCode(200);
+        header('Content-Type: application/xml');
+        if ($this->cachable) {
+            header("Expires: $this->ts");
+            header("Pragma: cache");
+            header("Cache-Control: max-age=$this->cacheTime");
+        }
+        $this->content = $xml;
         return $this;
     }
 
@@ -107,7 +131,7 @@ class Response
 
     public function redirect(string $url): self
     {
-        $this->setStatusCode(302);
+        $this->setStatusCode(301);
         header('Location: ' . $url);
         return $this;
     }

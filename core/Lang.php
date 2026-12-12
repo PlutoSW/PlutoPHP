@@ -33,11 +33,7 @@ class Lang
 
         $line = $this->getLine($key, $locale);
 
-        if (!isset($line)) {
-            $line = $this->getLine($key, $this->fallbackLocale);
-        }
-
-        if (isset($line)) {
+        if ($line){
             return $this->makeReplacements($line, $replace);
         }
         return $key;

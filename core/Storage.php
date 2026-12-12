@@ -11,7 +11,7 @@ class Storage
         if (!file_exists($this->storage)) {
             mkdir($this->storage, 0777);
         }
-        $this->path = $this->storage.'/';
+        $this->path = $this->storage . '/';
     }
 
     public function getPath()
@@ -119,17 +119,37 @@ class Storage
         return '/' . $baseName . $file;
     }
 
-    public function filePath($file)
+    public function filePath($file, $exclude = '')
     {
         $baseName = basename($this->storage);
         $path = \explode($baseName, $this->path . $file);
         $file = $path[1];
+        if ($exclude) {
+            $file = str_replace($exclude, '', $file);
+        }
         return ltrim($file, '/');
+    }
+
+    public function folder($file, $exclude = '')
+    {
+        $baseName = basename($this->storage);
+        $path = \explode($baseName, $this->path . $file);
+        $file = $path[1];
+        $folder = \dirname($file);
+        if ($exclude) {
+            $folder = str_replace($exclude, '', $folder);
+        }
+        return ltrim($folder, '/');
+    }
+
+    public function fullPath($file)
+    {
+        return $this->path . $file;
     }
 
     public function fileUrl($file)
     {
-        $host = \getenv('HOST');
+        $host = \getenv('CDN') . '/';
         return $host . ltrim($this->realPath($file), '/');
     }
 

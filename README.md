@@ -1,8 +1,8 @@
 # PlutoPHP Framework
 
 ![PlutoPHP](https://img.shields.io/badge/PlutoPHP-v1.1.0-blue.svg)
-![PHP Version](https://img.shields.io/badge/PHP-%3E%3D8.0-8892BF.svg)
-![License](https://img.shields.io/badge/License-MIT-green.svg)
+![PHP Version](https://img.shields.io/badge/PHP-%3E%3D8.1-8892BF.svg)
+![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)
 
 A lightweight, modern PHP framework designed for rapid development. PlutoPHP leverages PHP 8's latest features like Attributes for clean, co-located routing, and comes with a reactive frontend component system, making it ideal for building admin panels, dashboards, and content-driven websites with speed and consistency.
 
@@ -19,7 +19,7 @@ A lightweight, modern PHP framework designed for rapid development. PlutoPHP lev
 
 ### Requirements
 
-*   PHP 8.0 or higher (for Attribute support)
+*   PHP 8.1 or higher
 *   Composer
 *   MySQL Database
 *   A web server (Apache, Nginx, etc.)
@@ -33,12 +33,12 @@ A lightweight, modern PHP framework designed for rapid development. PlutoPHP lev
     ```
 
 3.  **Configure your environment:**
-    *   Copy the example environment file: `cp .env.example .env`
+    *   Copy the example environment file: `cp env.example .env`
     *   Open the `.env` file and update the `DB_` variables with your database credentials.
 
 4.  **Set up your web server:**
     *   Point your web server's document root to the project's root directory where `index.php` is located.
-    *   Ensure URL rewriting is enabled to direct all requests to `index.php`. The included `.htaccess` file does this for Apache.
+    *   Configure URL rewriting to direct application requests to `index.php` and deny web access to configuration, source code and storage.
 
 ---
 
@@ -207,67 +207,6 @@ The `@include` directive allows you to insert a view from within another view. T
 ```
 This partial is included in the main layout using `@include('partials.header')`.
 
-### Frontend: Reactive Web Components with Pluto.js
-
-PlutoPHP is not just a backend framework; it includes **Pluto.js**, a minimal-footprint library for creating reactive, stateful **Web Components**. This allows you to build interactive UIs using custom HTML tags.
-
-The core idea is to use custom HTML tags like `<pluto-modal>`, `<pluto-tabs>`, and `<pluto-accordion>` directly in your views. Pluto.js will automatically initialize them.
-
-#### Example: Using the `<pluto-modal>` Component
-
-Here’s how you can implement a modal dialog with just a few lines of HTML and JavaScript.
-
-**1. Add the HTML to your view:**
-
-Place the `<pluto-modal>` tag in your `.phtml` file. You can configure it using attributes like `header`. Use slots to inject content into the modal's body and footer.
-
-**`app/Views/some-page.phtml`**
-```html
-@extends('app')
-
-@section('content')
-    <h1>Modal Example</h1>
-
-    <button id="open-modal-btn">Open Modal</button>
-
-    <pluto-modal id="my-modal" header="My First Modal">
-        {{-- This content goes into the default slot (the modal body) --}}
-        <p>This is the content of the modal dialog.</p>
-
-        {{-- This content goes into the 'footer' slot --}}
-        <div slot="footer">
-            <button id="close-modal-btn">Close</button>
-            <button class="primary">Save Changes</button>
-        </div>
-    </pluto-modal>
-@endsection
-```
-
-**2. Control the Component with JavaScript:**
-
-You can control the component by calling its methods. Push your script to the `js` stack.
-
-**`app/Views/some-page.phtml` (continued)**
-```html
-@push('js')
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const myModal = document.getElementById('my-modal');
-        const openBtn = document.getElementById('open-modal-btn');
-        const closeBtn = document.getElementById('close-modal-btn');
-
-        // Call the .show() method to open the modal
-        openBtn.addEventListener('click', () => myModal.show());
-
-        // Call the .hide() method to close it
-        closeBtn.addEventListener('click', () => myModal.hide());
-    });
-</script>
-@endpush
-```
-
-This approach allows you to build a library of custom components tailored to your application's needs, keeping your views clean and maintainable.
-
 ### 3. Console Commands (`pluto` CLI)
 
 PlutoPHP includes a powerful CLI tool named `pluto` to speed up your development.
@@ -291,6 +230,90 @@ This command will generate:
 *   `app/Controllers/PostController.php`
 *   `app/Views/post/index.phtml`
 
+## Core services
+
+### Table sorting
+
+```php
+$table = (new \Pluto\Table($query))->sortable(['name', 'users.email']);
+$result = $table->execute();
+```
+
+`sort` and `order` can be provided in query parameters or a JSON body. Explicit
+sort columns must exactly match the allowlist; `order` must be `asc` or `desc`
+(case-insensitive). Invalid requests leave the query's existing order intact.
+Without an explicit sort, the default is `id ASC`, even if `id` is not listed.
+Qualified columns require the query to include the appropriate table or join.
+Without `sortable()`, requested columns are not restricted by an allowlist.
+
+The application container can construct classes with class-typed dependencies:
+
+```php
+app()->bind(MyService::class, fn ($container) => new MyService(), true); // singleton
+$service = app(MyService::class);
+```
+
+`response()->apiSuccess($data)` and `response()->apiError($message, 400, $details)`
+return JSON envelopes. Enable the `/health` liveness endpoint with
+`HEALTH_ENABLED=true`; it does not check external dependencies.
+Set `SESSION_SECURE=true` when serving over HTTPS. Sessions use HTTP-only,
+SameSite=Lax cookies by default. Set `HEALTH_CHECKS=mysql,redis` to have
+`/health/ready` actively check configured services and return 503 when one is
+unavailable; `/health` remains a liveness check. Cross-origin access is not enabled by default.
+Application exceptions are written as JSON lines to `storage/logs/app.log`.
+
+Run the dependency-free checks with `php tests/run.php`,
+`php tests/core-integration.php`, `php tests/router.php`,
+`php tests/orm_query_builder.php`, `php tests/template.php`,
+`php tests/mail_tests.php`, `php tests/schedule_tests.php`,
+`php core/Queue/tests.php`, and `php tests/queue-integration.php`.
+For a local microbenchmark, run `php tests/benchmark.php 200`; results depend
+on the machine and do not establish production throughput.
+
+### Validation and security
+
+```php
+$validator = new \Pluto\Validation($input, [
+    'email' => 'required|email',
+    'age' => 'nullable|integer|min:18',
+]);
+if ($validator->fails()) {
+    return response()->apiError('Validation failed', 422, $validator->errors());
+}
+```
+
+Set `CSRF_ENABLED=true`, `RATE_LIMIT_ENABLED=true`, or `CORS_ENABLED=true`
+to enable global protection. Global CORS requires an explicit comma-separated
+`CORS_ORIGINS` list, and handles preflight requests automatically.
+Rate limiting is configured by `RATE_LIMIT_REQUESTS` and `RATE_LIMIT_SECONDS`.
+Alternatively, attach `\Pluto\Middleware\CsrfMiddleware::class` and
+`\Pluto\Middleware\RateLimitMiddleware::class` to routes using the `Route`
+attribute's `middleware` argument. Include `@csrf` inside template forms;
+JSON clients can send the token in `X-CSRF-Token`. Rate limiting uses the
+direct peer address and local locked files; share the storage directory across
+workers and keep it inaccessible to web clients.
+
+For cross-origin access, subclass `\Pluto\Middleware\CorsMiddleware` with a
+no-argument constructor that passes an explicit list of permitted origins to
+the parent, and register it on the routes that need it. Register matching
+`OPTIONS` routes with this middleware for preflight requests. Do not combine
+wildcard origins with credentials.
+
+The router resolves controllers and middleware through the application
+container, including their class-typed constructor dependencies. Register
+bindings with `app()->bind(...)` before dispatch.
+
+### Background jobs
+
+Set `QUEUE_DRIVER` to `file`, `mysql`, or `redis`, then run `php pluto
+queue:work` under a process supervisor (`queue:once` processes at most one job).
+For scheduled tasks, return a configured `\Pluto\Schedule\Schedule` from
+`app/schedule.php` and invoke `php pluto schedule:run` every minute.
+See [queue documentation](core/Queue/README.md) for setup, delivery guarantees,
+storage limits, mail, and driver requirements.
+See [mail documentation](core/Mail/README.md) for SMTP/TLS configuration and
+[scheduler documentation](core/Schedule/README.md) for cron and replay behavior.
+
 ## License
 
-The PlutoPHP framework is open-source software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+See [LICENSE](LICENSE) for the Apache 2.0 license.

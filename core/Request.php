@@ -9,6 +9,8 @@ if (!function_exists('getallheaders')) {
         foreach ($_SERVER as $name => $value) {
             if (substr($name, 0, 5) == 'HTTP_') {
                 $headers[str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', substr($name, 5)))))] = $value;
+            } elseif ($name === 'CONTENT_TYPE' || $name === 'CONTENT_LENGTH') {
+                $headers[str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', $name))))] = $value;
             }
         }
         return $headers;
@@ -37,6 +39,17 @@ class Request
             self::$instance = new Request();
         }
         return self::$instance;
+    }
+
+    public static function ip(): string
+    {
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+        if (isset($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+            $ip = $_SERVER['HTTP_X_FORWARDED_FOR'];
+        } elseif (isset($_SERVER['HTTP_CLIENT_IP'])) {
+            $ip = $_SERVER['HTTP_CLIENT_IP'];
+        }
+        return $ip;
     }
 
     public function toJson(): string
@@ -69,8 +82,10 @@ class Request
     public function getHeader($key)
     {
         $headers = getallheaders();
-        if (isset($headers[$key])) {
-            return $headers[$key];
+        foreach ($headers as $name => $value) {
+            if (strcasecmp($name, $key) === 0) {
+                return $value;
+            }
         }
         return null;
     }
@@ -159,7 +174,7 @@ class Request
         $data = json_decode(file_get_contents('php://input'), true);
         if ($key) {
             if (isset($data[$key])) {
-                return filter_var($data[$key], FILTER_SANITIZE_SPECIAL_CHARS);
+                return $data[$key];
             }
             return $defaultValue;
         }
@@ -179,6 +194,6 @@ class Request
 
     public function referrer()
     {
-        return $_SERVER['HTTP_REFERER'];
+        return isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : null;
     }
 }

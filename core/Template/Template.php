@@ -24,6 +24,8 @@ class Template
         'trim',
         'date',
         'strtotime',
+        'strip_tags',
+        'stripslashes',
         'number_format',
         'str_replace',
         'json_encode',
@@ -58,6 +60,11 @@ class Template
         }
     }
 
+    public function setPath(string $viewsPath): void
+    {
+        $this->viewsPath = BASE_PATH . rtrim($viewsPath, '/') . '/';
+    }
+
     public function render(string $view, array $data = []): string
     {
         $viewToPath = str_replace('.', '/', $view);
@@ -86,7 +93,7 @@ class Template
         $isCacheValid = file_exists($cachedFile);
         if ($isCacheValid) {
             $cacheTime = filemtime($cachedFile);
-            if (filemtime($viewFile) > $cacheTime) {
+            if (filemtime($viewFile) > $cacheTime || filemtime(__FILE__) > $cacheTime) {
                 $isCacheValid = false;
             } else {
                 $dependencies = $this->getCacheDependencies($cachedFile);
@@ -118,18 +125,8 @@ class Template
             $layoutName = $this->layout;
             $this->layout = null;
             $content =  $this->render($layoutName, $data);
-            $content = preg_replace('/<\/head>/i', '<script>window.languageData = ' . \Pluto\Lang::getInstance() . ';window.__=(e,t={})=>{let n=window.languageData&&window.languageData[e]?window.languageData[e]:e;for(const e in t)if(Object.hasOwnProperty.call(t,e)){const r=t[e];n=n.replace(new RegExp(":"+e,"g"),r)}return n}</script></head>', $content);
-            if (getenv('USE_PLUTO_JS') === 'true') {
-                $plutoCssLink = '<link id="pluto-css" rel="stylesheet" href="' . getenv('HOST') . '/core/styles">';
-                $plutoJsScript = '<script src="' . getenv('HOST') . '/core/scripts"></script>';
-                if (\str_contains($content, '<link')) {
-                    $content = preg_replace('/(<link\b[^>]*>)/i', $plutoCssLink . "\n    $1", $content, 1);
-                } else {
-                    $content = preg_replace('/<\/head>/i', "$plutoCssLink\n</head>", $content);
-                }
-
-                $content = preg_replace('/(<link id\="pluto-css" \b[^>]*>)/i', "$1\n    " . $plutoJsScript, $content, 1);
-            }
+            $languageScript = '<script>window.languageData = ' . \Pluto\Lang::getInstance() . ';window.__=(e,t={})=>{let n=window.languageData&&window.languageData[e]?window.languageData[e]:e;for(const e in t)if(Object.hasOwnProperty.call(t,e)){const r=t[e];n=n.replace(new RegExp(":"+e,"g"),r)}return n}</script></head>';
+            $content = preg_replace_callback('/<\/head>/i', fn() => $languageScript, $content);
             if (getenv('MINIFY') === 'true') {
                 $content = Minifier::minifyHtml($content);
             }
@@ -152,27 +149,40 @@ class Template
 
     protected function compile(string $content): string
     {
-        $content = preg_replace('/@env\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo getenv(\'$1\'); ?>', $content);
-        $content = preg_replace('/@cookie\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo request()->cookie(\'$1\'); ?>', $content);
-        $content = preg_replace('/@style\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo \'/style/$1\'; ?>', $content);
-        $content = preg_replace('/@script\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo \'/script/$1\'; ?>', $content);
-        $content = preg_replace('/@corestyle\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo \'/core/style/$1\'; ?>', $content);
-        $content = preg_replace('/@corescript\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo \'/core/script/$1\'; ?>', $content);
-        $content = preg_replace('/@asset\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo \'/app/assets/$1\'; ?>', $content);
-        $content = preg_replace('/@global\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo $GLOBALS[\'$1\']; ?>', $content);
-        $content = preg_replace('/@coreasset\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo rtrim(getenv(\'HOST\') ?? \'\', \'/\') . \'/core/assets/$1\'; ?>', $content);
+        $content = preg_replace('/@php\s+(.*?)\s*@endphp/s', '<?php $1 ?>', $content);
+        $content = preg_replace('/@csrf\b/', '<?php echo \\Pluto\\Csrf::field(); ?>', $content);
+        $content = preg_replace('/@env\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo $this->e(getenv(\'$1\')); ?>', $content);
+        $content = preg_replace('/@json\s*\(\s*(.*?)\s*\)/', '<?php echo json_encode($1, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>', $content);
+        $content = preg_replace('/@cookie\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo $this->e(request()->cookie(\'$1\')); ?>', $content);
+        $content = preg_replace('/@style\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo \'/style/$1\'; ?>?v=<?php echo getenv(\'APP_VERSION\'); ?>', $content);
+        $content = preg_replace('/@script\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo \'/script/$1\'; ?>?v=<?php echo getenv(\'APP_VERSION\'); ?>', $content);
+        $content = preg_replace('/@asset\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo \'/app/assets/$1\'; ?>?v=<?php echo getenv(\'APP_VERSION\'); ?>', $content);
+        $content = preg_replace('/@global\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo $this->e($GLOBALS[\'$1\'] ?? null); ?>', $content);
         $content = preg_replace('/@url\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo rtrim(getenv(\'HOST\') ?? \'\', \'/\') . \'$1\'; ?>', $content);
-        $content = preg_replace('/@__\s*\((.*?)\)/', '<?php echo __($1); ?>', $content);
+        $content = preg_replace(
+            <<<'REGEX'
+~@__\s*(\((?:[^()"']+|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?1))*\))~s
+REGEX,
+            '<?php echo $this->e(__$1); ?>',
+            $content
+        );
         $content = preg_replace('/@extends\s*\(\s*\'(.*?)\'\s*\)/', '<?php $this->layout = \'$1\'; ?>', $content);
         $content = preg_replace_callback('/@section\s*\(\s*\'(.*?)\'\s*(?:,\s*(.*?))?\s*\)/', function ($matches) {
             $name = $matches[1];
             if (isset($matches[2])) {
-                return '<?php $this->sections[\'' . $name . '\'] = ' . $matches[2] . '; ?>';
+                return '<?php $this->sections[\'' . $name . '\'] = $this->e(' . $matches[2] . '); ?>';
             }
             return '<?php $this->startSection(\'' . $name . '\'); ?>';
         }, $content);
         $content = preg_replace('/@endsection/', '<?php $this->endSection(); ?>', $content);
-        $content = preg_replace('/@yield\s*\(\s*\'(.*?)\'\s*(?:,\s*(.*?))?\s*\)/', '<?php echo $this->yieldSection(\'$1\', $2); ?>', $content);
+        $content = preg_replace_callback('/@yield\s*\(\s*\'(.*?)\'\s*(?:,\s*(.*?))?\s*\)/', function ($matches) {
+            $default = $matches[2] ?? '\'\'';
+            // Sabit metin şablon yazarınındır; değişken ve ifadeler escape edilir
+            if (!preg_match('/^(\'(?:\\\\.|[^\'\\\\])*\'|"(?:\\\\.|[^"\\\\$])*")$/', $default)) {
+                $default = '$this->e(' . $default . ')';
+            }
+            return '<?php echo $this->yieldSection(\'' . $matches[1] . '\', ' . $default . '); ?>';
+        }, $content);
         $content = preg_replace('/@push\s*\(\s*\'(.*?)\'\s*\)/', '<?php $this->startPush(\'$1\'); ?>', $content);
         $content = preg_replace('/@endpush/', '<?php $this->endPush(); ?>', $content);
         $content = preg_replace('/@stack\s*\(\s*\'(.*?)\'\s*\)/', '<?php echo $this->yieldStack(\'$1\'); ?>', $content);
@@ -197,29 +207,43 @@ class Template
         }, $content);
 
         $content = preg_replace_callback('/\{\{\s*(.+?)\s*\}\}/', function ($matches) {
-            $expressionWithFilters = $matches[1];
-            $parts = explode('|', $expressionWithFilters);
-            $variableExpression = trim(array_shift($parts));
+            $parts = $this->splitPipes($matches[1]);
+            $output = $this->compileExpression(trim(array_shift($parts)));
 
-            if (empty($parts)) {
-                return '<?php echo htmlspecialchars(' . $this->compileExpression($variableExpression) . ' ?? \'\'); ?>';
-            }
+            $raw = false;          // unsafe / html
+            $forceEscape = false;  // htmlspecialchars
+            $nl2br = false;
+            $last = null;
 
-            $output = $this->compileExpression($variableExpression);
             foreach ($parts as $filter) {
                 $filterParts = $this->splitFilter(trim($filter));
                 $filterName = trim($filterParts[0]);
                 $filterArgs = isset($filterParts[1]) ? ', ' . $filterParts[1] : '';
 
+                if ($filterName === 'unsafe' || $filterName === 'html') {
+                    $raw = true;
+                    continue;
+                }
+
                 if (!in_array($filterName, $this->allowed_filters)) {
                     continue;
                 }
-                if ($filterName === 'array_map' || $filterName === 'str_replace' || $filterName === 'implode') {
+
+                $last = $filterName;
+
+                // Bu ikisi en sonda, escape ile birlikte uygulanır
+                if ($filterName === 'htmlspecialchars') {
+                    $forceEscape = true;
+                } elseif ($filterName === 'nl2br') {
+                    $nl2br = true;
+                } elseif ($filterName === 'print_r') {
+                    $output = "print_r({$output}, true)";
+                } elseif ($filterName === 'var_dump') {
+                    $output = "var_export({$output}, true)";
+                } elseif ($filterName === 'array_map' || $filterName === 'str_replace' || $filterName === 'implode') {
                     $output = sprintf('%s(%s, %s)', $filterName, trim(ltrim($filterArgs, ', ')), $output);
                 } elseif ($filterName === 'default') {
                     $output = "({$output}!==null && {$output}!=='') ? {$output} : {$filterParts[1]}";
-                } elseif ($filterName === 'html') {
-                    $output = $output;
                 } elseif ($filterName === 'toPrice') {
                     $output = \sprintf('$GLOBALS["template"]::toPrice(%s, "%s", "%s")', $output, $filterParts[1], $filterParts[2]);
                 } elseif ($filterName === 'dateFormat') {
@@ -233,6 +257,14 @@ class Template
                 } else {
                     $output = sprintf('%s(%s%s)', $filterName, $output, $filterArgs);
                 }
+            }
+
+            // json_encode son filtreyse çıktı JS içindir (HEX bayrakları ile güvenli)
+            if ($forceEscape || $nl2br || (!$raw && $last !== 'json_encode')) {
+                $output = '$this->e(' . $output . ' ?? \'\')';
+            }
+            if ($nl2br) {
+                $output = 'nl2br(' . $output . ')';
             }
 
             return '<?php echo ' . $output . '; ?>';
@@ -265,6 +297,33 @@ class Template
         }, $content);
 
         return $content;
+    }
+
+    protected function e($value): string
+    {
+        return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    // Filtreleri tek "|" ile ayırır; string, parantez ve "||" korunur
+    protected function splitPipes(string $expression): array
+    {
+        preg_match_all('/"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|\|\||./su', $expression, $tokens);
+        $parts = [''];
+        $depth = 0;
+
+        foreach ($tokens[0] as $token) {
+            if ($token === '(' || $token === '[') {
+                $depth++;
+            } elseif ($token === ')' || $token === ']') {
+                $depth--;
+            } elseif ($token === '|' && $depth === 0) {
+                $parts[] = '';
+                continue;
+            }
+            $parts[count($parts) - 1] .= $token;
+        }
+
+        return $parts;
     }
 
     protected function splitFilter(string $filter): array

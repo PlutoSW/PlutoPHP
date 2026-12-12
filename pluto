@@ -4,6 +4,7 @@
 require_once __DIR__ . '/core/bootstrap.php';
 
 use Pluto\Migrate\MigrationManager;
+
 function connectToDatabase()
 {
     try {
@@ -22,7 +23,6 @@ function connectToDatabase()
         exit(1);
     }
 }
-connectToDatabase();
 $argv = $_SERVER['argv'];
 if (count($argv) < 2) {
     echo "Usage: php pluto <command>\n";
@@ -34,6 +34,9 @@ if (count($argv) < 2) {
     echo "  make:model <Name>\n";
     echo "  make:view <name>\n";
     echo "  make:module <Name>\n";
+    echo "  queue:work\n";
+    echo "  queue:once\n";
+    echo "  schedule:run\n";
     exit(1);
 }
 
@@ -41,7 +44,25 @@ $command = $argv[1];
 $args = array_slice($argv, 2);
 
 switch ($command) {
+    case 'queue:work':
+        (new \Pluto\Queue\Worker(\Pluto\Queue\Queue::fromEnv()))->work();
+        break;
+    case 'queue:once':
+        (new \Pluto\Queue\Worker(\Pluto\Queue\Queue::fromEnv()))->runOnce();
+        break;
+    case 'schedule:run':
+        $scheduleFile = BASE_PATH . '/app/schedule.php';
+        if (!is_file($scheduleFile)) {
+            throw new RuntimeException("Schedule configuration not found: {$scheduleFile}");
+        }
+        $schedule = require $scheduleFile;
+        if (!$schedule instanceof \Pluto\Schedule\Schedule) {
+            throw new RuntimeException('Schedule configuration must return a Schedule instance.');
+        }
+        $schedule->runDue();
+        break;
     case 'migrate':
+        connectToDatabase();
         (new MigrationManager())->applyMigrations();
         break;
     case 'migrate:make':
@@ -53,6 +74,7 @@ switch ($command) {
         (new MigrationManager())->createMigration($args[0]);
         break;
     case 'migrate:rollback':
+        connectToDatabase();
         (new MigrationManager())->rollback();
         break;
     case 'make:middleware':
@@ -222,20 +244,46 @@ HTML;
             if (!file_exists($viewsPath . 'partials/footer.phtml')) {
                 \file_put_contents($viewsPath . 'partials/footer.phtml', '<footer></footer>');
             }
+            if (!file_exists($viewsPath . '../assets')) {
+                mkdir($viewsPath . '../assets', 0755, true);
+            }
             $viewPath = str_replace('.', '/', $name);
+
+            $viewBase = basename(dirname($viewPath));
+            $jsFolder = $viewsPath . '../assets/js/' . $viewBase;
+            $cssFolder = $viewsPath . '../assets/css/' . $viewBase;
+
+            $jsFile = $jsFolder . '/index.js';
+            $cssFile = $cssFolder . '/index.css';
+
+            if (!file_exists($jsFolder)) {
+                mkdir($jsFolder, 0755, true);
+            }
+            if (!file_exists($cssFolder)) {
+                mkdir($cssFolder, 0755, true);
+            }
+            if (!file_exists($jsFile)) {
+                \file_put_contents($jsFile, '');
+            }
+            if (!file_exists($cssFile)) {
+                \file_put_contents($cssFile, '');
+            }
             $path = $viewsPath . "{$viewPath}.phtml";
+            $jsname = strtolower($viewBase) . '/index.js';
+            $cssname = strtolower($viewBase) . '/index.css';
             $stub = <<<HTML
 @extends('app')
 
 @section('title', 'PlutoPHP - {$className} View')
+@push('css')
+<link rel="stylesheet" href="@style('{$cssname}')">
+@endpush
 @section('content')
 <h1>{$className} View</h1>
 @endsection
 
 @push('js')
-<pluto-script when="DOMContentLoaded">
-    
-</pluto-script>
+<script src="@script('{$jsname}')"></script>
 @endpush
 HTML;
             break;

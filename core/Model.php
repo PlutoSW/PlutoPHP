@@ -114,6 +114,17 @@ class Model implements JsonSerializable
         return $count > 0;
     }
 
+    public function exists(): bool
+    {
+        $pk = static::$primaryKey;
+        return isset($this->attributes[$pk]);
+    }
+
+    public function get($key)
+    {
+        return $this->attributes[$key] ?? null;
+    }
+
     public function __get($k)
     {
 
@@ -208,6 +219,7 @@ class Model implements JsonSerializable
             'json' => json_decode($value) ?? [],
             'decimal' => number_format((float)$value, $options['decimals'] ?? 2, $options['dec_point'] ?? '.', $options['thousands_sep'] ?? ''),
             'price' => self::priceFormat($value, $options),
+            'custom' => is_callable($options) ? $options($value) : $value,
             default => $value,
         };
     }

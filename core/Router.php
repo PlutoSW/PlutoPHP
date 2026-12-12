@@ -19,16 +19,31 @@ class Router
     protected Request $request;
     protected Response $response;
     protected ?string $globalMiddleware = null;
+    protected array $middleware = [];
+    protected Container $container;
 
-    public function __construct(Request $request, Response $response)
+    public function __construct(Request $request, Response $response, ?Container $container = null)
     {
         $this->request = $request;
         $this->response = $response;
+        $this->container = $container ?? new Container();
+        $this->container->instance(Request::class, $request);
+        $this->container->instance(Response::class, $response);
     }
 
     public function setGlobalMiddleware(string $middlewareClass): void
     {
         $this->globalMiddleware = $middlewareClass;
+    }
+
+    public function addGlobalMiddleware(string $middlewareClass): void
+    {
+        $this->middleware[] = $middlewareClass;
+    }
+
+    public function dispatchPreflight(): mixed
+    {
+        return $this->executeCallback(fn() => $this->response->apiError('CORS preflight denied.', 403));
     }
 
     public function listPermissions()
@@ -47,10 +62,7 @@ class Router
                             }
                         }
                     } else {
-                        if (isset($permissions[$perm])) {
-                            continue;
-                        }
-                        $permissions[$perm] = $permissions[$perm] + 1;
+                        $permissions[$perm] = ($permissions[$perm] ?? 0) + 1;
                     }
                 }
             }
@@ -117,7 +129,10 @@ class Router
                         $callback = $cb['callback'];
                         $middleware = $cb['middleware'];
                         $permission = $cb['permission'] ?? "";
-                        return $this->executeCallback($callback, $params, $middleware, $permission);
+                        $return = $this->executeCallback($callback, $params, $middleware, $permission);
+                        if ($return !== null) {
+                            return $return;
+                        }
                     }
                 }
             }
@@ -133,17 +148,16 @@ class Router
     private function executeCallback($callback, array $params = [], array $middleware = [], string|array $permission = "")
     {
         $this->request->permission = $permission;
-
         $finalRequest = function () use ($callback, $params) {
             if (is_array($callback)) {
-                $controller = new $callback[0]($this->request, $this->response);
+                $controller = $this->container->get($callback[0]);
                 $method = $callback[1];
                 return call_user_func_array([$controller, $method], $params);
             }
             return call_user_func($callback, ...array_values($params));
         };
 
-        $middlewaresToRun = [];
+        $middlewaresToRun = isset($middleware["skip"]) ? [] : $this->middleware;
         if ($this->globalMiddleware && class_exists($this->globalMiddleware) && !isset($middleware["skip"])) {
             $middlewaresToRun[] = $this->globalMiddleware;
         }
@@ -151,12 +165,15 @@ class Router
         if (count($middleware) && !isset($middleware["skip"])) {
             $middlewaresToRun = array_merge($middlewaresToRun, $middleware);
         }
-
         $pipeline = array_reduce(
             array_reverse($middlewaresToRun),
             function ($next, $middlewareClass) {
                 return function ($request) use ($next, $middlewareClass) {
-                    return (new $middlewareClass)->handle($request, $next);
+                    $middleware = $this->container->get($middlewareClass);
+                    if (!$middleware instanceof Middleware) {
+                        throw new \RuntimeException("Invalid middleware: {$middlewareClass}");
+                    }
+                    return $middleware->handle($request, $next);
                 };
             },
             $finalRequest

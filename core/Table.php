@@ -10,6 +10,7 @@ class Table
     protected QueryBuilder $query;
     protected Request $request;
     protected array $searchableColumns = [];
+    protected ?array $sortableColumns = null;
     protected $_beforeExecute = null;
 
 
@@ -23,6 +24,17 @@ class Table
     public function searchable(array $columns): self
     {
         $this->searchableColumns = $columns;
+        return $this;
+    }
+
+    public function sortable(array $columns): self
+    {
+        foreach ($columns as $column) {
+            if (!is_string($column) || !preg_match('/\A[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?\z/D', $column)) {
+                throw new \InvalidArgumentException('Invalid sortable column.');
+            }
+        }
+        $this->sortableColumns = $columns;
         return $this;
     }
 
@@ -41,15 +53,13 @@ class Table
         }
 
         $totalRecords = $this->query->count();
-        $sortKey = $this->request->get('sort', 'id') ?? $this->request->payload('sort', 'id');
-        $sortOrder = $this->request->get('order', 'asc') ?? $this->request->payload('order', 'asc');
-        if ($sortKey) {
-            if (str_contains($sortKey, '.')) {
-                [$relationName, $fieldName] = explode('.', $sortKey, 2);
-                $this->query->orderBy("{$relationName}.{$fieldName}", $sortOrder, true);
-            } else {
-                $this->query->orderBy("{$sortKey}", $sortOrder, true);
-            }
+        $requestedSort = $this->request->get('sort') ?? $this->request->payload('sort');
+        $sortKey = $requestedSort ?? 'id';
+        $sortOrder = $this->request->get('order') ?? $this->request->payload('order') ?? 'asc';
+        if (is_string($sortKey) && $sortKey !== ''
+            && is_string($sortOrder) && in_array(strtolower($sortOrder), ['asc', 'desc'], true)
+            && ($requestedSort === null || $this->sortableColumns === null || in_array($sortKey, $this->sortableColumns, true))) {
+            $this->query->orderBy($sortKey, $sortOrder, true);
         }
 
         $currentPage = (int)$this->request->get('page', 1) ?? (int)$this->request->payload('page', 1);
