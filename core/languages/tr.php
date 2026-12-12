@@ -34,23 +34,6 @@ return [
     'debug.server'              => 'SUNUCU',
     'debug.php_info'            => 'PHP Bilgisi',
 
-    // Sayfalama
-    'pagination.previous'       => '&laquo; Önceki',
-    'pagination.next'           => 'Sonraki &raquo;',
-    'pagination.page_info'      => 'Sayfa :currentPage / :totalPages (:totalRecords kayıt)',
-    'pagination.records'        => ':count kayıt',
-
-    // Grafik
-    'chart.no_data'             => 'Grafik verisi bulunamadı.',
-
-    // Tablo
-    'table.search'              => 'Ara...',
-    'table.no_data'             => 'Veri yok.',
-    'table.all'                 => 'Tümü',
-
-    // Genel Metinler
-    'Loading...'                => 'Yükleniyor...',
-
     // Doğrulama
     'validation.required'           => 'Bu alan zorunludur.',
     'validation.type_mismatch'      => 'Lütfen geçerli bir :type girin.',
@@ -70,29 +53,4 @@ return [
     'validation.in'                 => 'Seçilen :field geçersiz.',
     'validation.confirmed'          => ':field doğrulaması eşleşmiyor.',
     'validation.regex'              => ':field biçimi geçersiz.',
-
-    'navigation.home'               => 'Ana Sayfa',
-    'No options found'              => 'Hiçbir seçenek bulunamadı.',
-
-    'organic_search' => 'Organik Arama',
-    'paid_search' => 'Ücretli Arama',
-    'paid_social' => 'Sosyal Medya Reklamı',
-    'organic_social' => 'Organik Sosyal Medya',
-    'referral' => 'Yönlendirme',
-    'direct' => 'Doğrudan',
-    'email' => 'E-posta',
-    'other' => 'Diğer',
-
-    'Jan' => 'Oca',
-    'Feb' => 'Şub',
-    'Mar' => 'Mar',
-    'Apr' => 'Nis',
-    'May' => 'May',
-    'Jun' => 'Haz',
-    'Jul' => 'Tem',
-    'Aug' => 'Ağu',
-    'Sep' => 'Eyl',
-    'Oct' => 'Eki',
-    'Nov' => 'Kas',
-    'Dec' => 'Ara',
 ];
