@@ -1,0 +1,28 @@
+Options -Indexes
+
+<Files ~ "\.(env|json|config.js|md|gitignore|gitattributes|lock)$">
+    Order allow,deny
+    Deny from all
+</Files>
+
+RewriteEngine On
+RewriteBase /
+
+RewriteCond %{HTTP_HOST} ^www\.([a-z0-9][a-z0-9.-]*[a-z0-9]|[a-z0-9])(?::[0-9]+)?$ [NC]
+RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP_HOST} ^([a-z0-9][a-z0-9.-]*[a-z0-9]|[a-z0-9])(?::[0-9]+)?$ [NC]
+RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+
+RewriteRule ^(?:core|storage|tests)/ - [F,L,NC]
+RewriteRule ^app/(?!assets/) - [F,L,NC]
+RewriteRule ^app/assets/.*\.(?:php[0-9]*|phtml|phar)$ - [F,L,NC]
+
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule . index.php [L]
+
+<IfModule mime_module>
+  AddHandler application/x-httpd-ea-php85 .php .php8 .phtml
+</IfModule>
