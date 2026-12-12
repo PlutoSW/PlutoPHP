@@ -34,23 +34,6 @@ return [
     'debug.server'              => 'SERVER',
     'debug.php_info'            => 'PHP Info',
 
-    // Pagination
-    'pagination.previous'       => '« Previous',
-    'pagination.next'           => 'Next »',
-    'pagination.page_info'      => 'Page :currentPage of :totalPages (:totalRecords records)',
-    'pagination.records'        => ':count records',
-
-    // Chart
-    'chart.no_data'             => 'No chart data available.',
-
-    //Table
-    'table.search'              => 'Search...',
-    'table.no_data'             => 'No data.',
-    'table.all'                 => 'All',
-
-    //Strings
-    'Loading...' => 'Loading...',
-
     // Validation
     'validation.required'           => 'This field is required.',
     'validation.type_mismatch'      => 'Please enter a valid :type.',
@@ -70,7 +53,4 @@ return [
     'validation.in'                 => 'The selected :field is invalid.',
     'validation.confirmed'          => 'The :field confirmation does not match.',
     'validation.regex'              => 'The :field format is invalid.',
-
-    'navigation.home'               => 'Home Page',
-    'No options found'              => 'No options found.',
 ];
